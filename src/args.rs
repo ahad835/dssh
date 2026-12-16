@@ -1,7 +1,7 @@
-//! Command-line parsing (clap). tssh accepts ssh's own options (passed through,
+//! Command-line parsing (clap). dssh accepts ssh's own options (passed through,
 //! in order, to every ssh it runs) plus its own: -s/--session, -b/--backend,
 //! --list, --completions.
-//! Note: -s and -b are taken by tssh, so ssh's -s (subsystem) and -b (bind address)
+//! Note: -s and -b are taken by dssh, so ssh's -s (subsystem) and -b (bind address)
 //! are unavailable (use -o BindAddress=... for the latter).
 
 use clap::{Arg, ArgAction, ArgMatches, Command, ValueHint, value_parser};
@@ -39,14 +39,14 @@ impl Backend {
 pub struct Args {
     pub ssh_opts: Vec<String>,
     pub host: String,
-    /// Named session to share (`tssh-NAME`); None: a new session per invocation (`tssh-<ID>`).
+    /// Named session to share (`dssh-NAME`); None: a new session per invocation (`dssh-<ID>`).
     pub session: Option<String>,
     pub backend: Backend,
     /// Given with -b/--backend (otherwise the config file may choose).
     pub backend_set: bool,
     /// `-s` without a name: choose from the server's sessions.
     pub pick: bool,
-    /// `--list`: print the server's tssh sessions instead of connecting.
+    /// `--list`: print the server's dssh sessions instead of connecting.
     pub list: bool,
 }
 
@@ -139,16 +139,16 @@ const AFTER_HELP: &str = "\
 Other ssh options are passed to ssh as is (-A, -J, -p, -i, -o, -F, -l, ...).
 Port forwards (-L/-R/-D) come back with every reconnect; connections through them
 don't survive one. -W, -N, -f, -O and -M are not supported.
-The default backend can be set in ~/.config/tssh/config.toml (top level or [host.NAME]).
+The default backend can be set in ~/.config/dssh/config.toml (top level or [host.NAME]).
 A dead connection is noticed by ssh's keepalive (6-8s). To end one sooner, type
-<return>~. (return, ~, .): ssh exits and tssh reconnects. SIGUSR1 also forces one.";
+<return>~. (return, ~, .): ssh exits and dssh reconnects. SIGUSR1 also forces one.";
 
 fn ssh_id(c: char) -> String {
     format!("ssh-{c}")
 }
 
 pub fn command() -> Command {
-    let mut cmd = Command::new("tssh")
+    let mut cmd = Command::new("dssh")
         .version(env!("CARGO_PKG_VERSION"))
         .about("Persistent SSH sessions backed by tmux, screen or zellij, reconnecting\ninstantly after network changes, drops and sleep.")
         .after_help(AFTER_HELP)
@@ -159,7 +159,7 @@ pub fn command() -> Command {
                 .value_name("NAME")
                 .num_args(0..=1)
                 .default_missing_value("")
-                .help("join (or create) session tssh-NAME [A-Za-z0-9_-]; without NAME,\nchoose from the server's tssh sessions\n(default: a new session per invocation, tssh-<ID>)"),
+                .help("join (or create) session dssh-NAME [A-Za-z0-9_-]; without NAME,\nchoose from the server's dssh sessions\n(default: a new session per invocation, dssh-<ID>)"),
         )
         .arg(
             Arg::new("backend")
@@ -174,7 +174,7 @@ pub fn command() -> Command {
                 .long("list")
                 .action(ArgAction::SetTrue)
                 .conflicts_with("session")
-                .help("list the server's tssh sessions and how to rejoin them"),
+                .help("list the server's dssh sessions and how to rejoin them"),
         )
         .arg(
             Arg::new("completions")
@@ -182,7 +182,7 @@ pub fn command() -> Command {
                 .value_name("SHELL")
                 .value_parser(value_parser!(Shell))
                 .exclusive(true)
-                .help("print a completion script, e.g. in ~/.zshrc: source <(tssh --completions zsh)"),
+                .help("print a completion script, e.g. in ~/.zshrc: source <(dssh --completions zsh)"),
         )
         .arg(
             Arg::new("host")
@@ -211,7 +211,7 @@ pub fn command() -> Command {
     for c in REJECTED_FLAGS.chars() {
         cmd = cmd.arg(Arg::new(ssh_id(c)).short(c).action(ArgAction::Count).hide(true));
     }
-    // tssh always uses -tt; ssh's -t/-T are accepted and ignored.
+    // dssh always uses -tt; ssh's -t/-T are accepted and ignored.
     for c in ['t', 'T'] {
         cmd = cmd.arg(Arg::new(ssh_id(c)).short(c).action(ArgAction::Count).hide(true));
     }
@@ -254,18 +254,18 @@ fn given(m: &ArgMatches, id: &str) -> bool {
 }
 
 pub fn parse<I: IntoIterator<Item = String>>(argv: I) -> Result<Parsed, ArgError> {
-    let argv = std::iter::once("tssh".to_string()).chain(argv);
+    let argv = std::iter::once("dssh".to_string()).chain(argv);
     let m = command().try_get_matches_from(argv).map_err(ArgError::Clap)?;
     if let Some(shell) = m.get_one::<Shell>("completions") {
         return Ok(Parsed::Completions(*shell));
     }
     for c in REJECTED_WITH_ARG.chars().chain(REJECTED_FLAGS.chars()) {
         if given(&m, &ssh_id(c)) {
-            return Err(ArgError::Other(format!("ssh option -{c} is not supported by tssh")));
+            return Err(ArgError::Other(format!("ssh option -{c} is not supported by dssh")));
         }
     }
     let mut host = m.get_one::<String>("host").cloned();
-    // -s's NAME is optional, so in "tssh -s host" clap reads the host as the name.
+    // -s's NAME is optional, so in "dssh -s host" clap reads the host as the name.
     let (session, pick) = match m.get_one::<String>("session").map(String::as_str) {
         None => (None, false),
         Some("") => (None, true),

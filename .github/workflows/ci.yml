@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # tmux is always needed: the tests run tssh inside a throwaway tmux.
+      # tmux is always needed: the tests run dssh inside a throwaway tmux.
       - run: sudo apt-get update && sudo apt-get install -y tmux
       - if: matrix.backend == 'screen'
         run: sudo apt-get install -y screen

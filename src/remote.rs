@@ -29,7 +29,7 @@ fn helper_hash() -> String {
 
 /// Where the helper is cached on the server.
 pub fn helper_path() -> String {
-    format!("~/.cache/tssh/helper-{}.sh", helper_hash())
+    format!("~/.cache/dssh/helper-{}.sh", helper_hash())
 }
 
 /// POSIX `cksum` of `data` (CRC-32, polynomial 0x04C11DB7, length appended), as the
@@ -59,8 +59,8 @@ fn helper_file() -> String {
 /// Remote command running `helper.sh ARGS`. Without `bootstrap` it runs the cached
 /// helper directly, exiting 127 if it's gone (not `sh FILE`'s own code for a missing
 /// file: bash says 127, dash 2). With `bootstrap`, a missing helper, or one whose
-/// `cksum` is wrong, is first received on stdin: the command prints `TSSH-UPLOAD
-/// <nonce>` and reads lines up to `TSSH-EOF` (see [`upload_payload`]), and checks the
+/// `cksum` is wrong, is first received on stdin: the command prints `DSSH-UPLOAD
+/// <nonce>` and reads lines up to `DSSH-EOF` (see [`upload_payload`]), and checks the
 /// `cksum` of what it got before caching it. Every login shell (sh, bash, zsh,
 /// fish, csh) must parse these: no `!` before a word, no `$(...)`, single quotes only.
 pub fn command(args: &str, nonce: &str, bootstrap: bool) -> String {
@@ -71,19 +71,19 @@ pub fn command(args: &str, nonce: &str, bootstrap: bool) -> String {
     let file = path.trim_start_matches("~/");
     let sum = posix_cksum(helper_file().as_bytes());
     format!(
-        "exec sh -c 'D=$HOME/.cache/tssh; P=$HOME/{file}; C=\"{sum}\"; \
+        "exec sh -c 'D=$HOME/.cache/dssh; P=$HOME/{file}; C=\"{sum}\"; \
 if [ -f \"$P\" ] && cksum < \"$P\" | grep -qxF \"$C\"; then :; else \
 mkdir -p \"$D\" && chmod 700 \"$D\" || exit 3; stty -echo 2>/dev/null; \
-echo TSSH-UPLOAD {nonce}; T=\"$P.$$\"; : > \"$T\" || exit 3; \
-while IFS= read -r l && [ \"$l\" != TSSH-EOF ]; do printf \"%s\\n\" \"$l\" >> \"$T\"; done; \
-cksum < \"$T\" | grep -qxF \"$C\" || {{ rm -f \"$T\"; echo \"tssh: the helper upload to $P arrived damaged\" >&2; exit 3; }}; \
-mv -f \"$T\" \"$P\" || exit 3; fi; exec sh \"$P\" \"$@\"' tssh {args}"
+echo DSSH-UPLOAD {nonce}; T=\"$P.$$\"; : > \"$T\" || exit 3; \
+while IFS= read -r l && [ \"$l\" != DSSH-EOF ]; do printf \"%s\\n\" \"$l\" >> \"$T\"; done; \
+cksum < \"$T\" | grep -qxF \"$C\" || {{ rm -f \"$T\"; echo \"dssh: the helper upload to $P arrived damaged\" >&2; exit 3; }}; \
+mv -f \"$T\" \"$P\" || exit 3; fi; exec sh \"$P\" \"$@\"' dssh {args}"
     )
 }
 
-/// What to send after `TSSH-UPLOAD`.
+/// What to send after `DSSH-UPLOAD`.
 pub fn upload_payload() -> String {
-    helper_file() + "TSSH-EOF\n"
+    helper_file() + "DSSH-EOF\n"
 }
 
 /// Base ssh options for every connection: never ride a ControlMaster, which may be
@@ -115,7 +115,7 @@ mod tests {
     /// Run the bootstrap command under sh with a throwaway HOME, `input` on stdin.
     fn bootstrap(input: &str) -> (i32, String, bool) {
         use std::io::Write;
-        let home = std::env::temp_dir().join(format!("tssh-test-{}", rand_hex(6)));
+        let home = std::env::temp_dir().join(format!("dssh-test-{}", rand_hex(6)));
         std::fs::create_dir_all(&home).unwrap();
         let mut c = std::process::Command::new("sh")
             .arg("-c")

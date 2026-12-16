@@ -1,18 +1,18 @@
 # Shared harness for the end-to-end tests (sourced): a throwaway workdir and
-# HOME, tests/fake-ssh as ssh, and an "outer" tmux server that runs tssh so the
+# HOME, tests/fake-ssh as ssh, and an "outer" tmux server that runs dssh so the
 # tests can type into it and read its screen.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-TSSH=${1:-$ROOT/target/debug/tssh}
-W=$(mktemp -d "${TMPDIR:-/tmp}/tssh-e2e.XXXXXX")
+DSSH=${1:-$ROOT/target/debug/dssh}
+W=$(mktemp -d "${TMPDIR:-/tmp}/dssh-e2e.XXXXXX")
 mkdir -p "$W/home" "$W/tmux" "$W/agents" "$W/screen" "$W/run"
 chmod 700 "$W/screen" "$W/run"
 # Every multiplexer's sockets in the workdir: the user's own sessions stay untouched.
 export HOME="$W/home" TMUX_TMPDIR="$W/tmux" SCREENDIR="$W/screen" XDG_RUNTIME_DIR="$W/run" SHELL=/bin/sh
-export TSSH_SSH="$ROOT/tests/fake-ssh" TSSH_LOG="$W/tssh.log" FAKE_SSH_LOG="$W/ssh.log"
+export DSSH_SSH="$ROOT/tests/fake-ssh" DSSH_LOG="$W/dssh.log" FAKE_SSH_LOG="$W/ssh.log"
 export FAKE_AGENT_DIR="$W/agents" FAKE_SSH_FAIL_FILE="$W/fail" FAKE_SSH_DENY_BATCH_FILE="$W/deny"
 unset TMUX TMUX_PANE
-C=$HOME/.cache/tssh
+C=$HOME/.cache/dssh
 O() { tmux -L outer -f /dev/null "$@"; }
 screen_of() { O capture-pane -p -t "$1"; }
 fails=0
@@ -44,12 +44,12 @@ trap cleanup EXIT
 start() { # NAME ARGS...
   n=$1
   shift
-  O new-session -d -x 100 -y 30 -s "$n" "$TSSH $*; echo EXITED \$?; sleep 600"
+  O new-session -d -x 100 -y 30 -s "$n" "$DSSH $*; echo EXITED \$?; sleep 600"
 }
 start_env() { # NAME VAR=VALUE ARGS...
   n=$1 e=$2
   shift 2
-  O new-session -d -x 100 -y 30 -s "$n" "env $e $TSSH $*; echo EXITED \$?; sleep 600"
+  O new-session -d -x 100 -y 30 -s "$n" "env $e $DSSH $*; echo EXITED \$?; sleep 600"
 }
 # The relay process (fake ssh, or the script(1) it execs) for a session name.
 # Its process group, so "kill -SIG -$(relay_pid ...)" hits the whole connection
@@ -60,5 +60,5 @@ relay_pid_of() { # STRING in the command line
     grep -F -- "$1" | awk '{print $1}' | head -1
 }
 type_line() { O send-keys -t "$1" "$2" Enter; }
-logs() { cat "$TSSH_LOG"; }
+logs() { cat "$DSSH_LOG"; }
 

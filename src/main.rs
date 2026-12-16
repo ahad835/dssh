@@ -8,11 +8,11 @@ mod term;
 
 use std::io::Write;
 
-/// Debug log, enabled by TSSH_LOG=/path/to/file.
+/// Debug log, enabled by DSSH_LOG=/path/to/file.
 pub fn log(msg: &str) {
     use std::sync::OnceLock;
     static PATH: OnceLock<Option<String>> = OnceLock::new();
-    let Some(path) = PATH.get_or_init(|| std::env::var("TSSH_LOG").ok()) else { return };
+    let Some(path) = PATH.get_or_init(|| std::env::var("DSSH_LOG").ok()) else { return };
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let _ = writeln!(f, "{}.{:03} [{}] {msg}", t.as_secs(), t.subsec_millis(), std::process::id());
@@ -24,13 +24,13 @@ fn main() {
         Ok(p) => p,
         Err(args::ArgError::Clap(e)) => e.exit(),
         Err(e) => {
-            eprintln!("tssh: {e}");
+            eprintln!("dssh: {e}");
             std::process::exit(2);
         }
     };
     let args = match parsed {
         args::Parsed::Completions(shell) => {
-            clap_complete::generate(shell, &mut args::command(), "tssh", &mut std::io::stdout());
+            clap_complete::generate(shell, &mut args::command(), "dssh", &mut std::io::stdout());
             return;
         }
         args::Parsed::Run(a) => a,
@@ -44,7 +44,7 @@ fn main() {
                 }
         }
         Err(e) => {
-            eprintln!("tssh: {e}");
+            eprintln!("dssh: {e}");
             std::process::exit(2);
         }
     }
@@ -53,7 +53,7 @@ fn main() {
         std::process::exit(rt.block_on(list::run(&args)));
     }
     if !term::is_tty(0) || !term::is_tty(1) {
-        eprintln!("tssh: stdin and stdout must be a terminal");
+        eprintln!("dssh: stdin and stdout must be a terminal");
         std::process::exit(2);
     }
     term::install_panic_hook();

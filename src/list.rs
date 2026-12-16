@@ -1,5 +1,5 @@
-//! `tssh --list host`: show the server's tssh sessions and how to rejoin each.
-//! Also the session table for `tssh -s host` (see app.rs).
+//! `dssh --list host`: show the server's dssh sessions and how to rejoin each.
+//! Also the session table for `dssh -s host` (see app.rs).
 
 use crate::args::{Args, Backend};
 use crate::remote;
@@ -32,11 +32,15 @@ fn ago(now: u64, t: Option<u64>) -> String {
     }
 }
 
-/// The command that rejoins session `name`, with the same ssh options and backend
-/// as this call: `-s X` for `tssh-X` (an invocation's ID or a name).
-pub fn join_command(args: &Args, name: &str) -> String {
-    let rest = name.strip_prefix("tssh-").unwrap_or(name);
-    let mut v = vec!["tssh".to_string(), "-s".into(), rest.to_string()];
+/// The NAME for `-s` that joins `session` (`dssh-NAME`).
+pub fn short_name(session: &str) -> &str {
+    session.strip_prefix("dssh-").unwrap_or(session)
+}
+
+/// The command that rejoins `session`, with the same ssh options and backend as
+/// this call.
+pub fn join_command(args: &Args, session: &str) -> String {
+    let mut v = vec!["dssh".to_string(), "-s".into(), short_name(session).to_string()];
     if args.backend != Backend::Tmux {
         v.extend(["-b".into(), args.backend.name().into()]);
     }
@@ -45,14 +49,14 @@ pub fn join_command(args: &Args, name: &str) -> String {
     v.join(" ")
 }
 
-/// The session list between `TSSH-LIST <nonce>` and `TSSH-LIST-END <nonce>`, as
+/// The session list between `DSSH-LIST <nonce>` and `DSSH-LIST-END <nonce>`, as
 /// the backend's own list command printed it, most recently active first. Only
-/// tssh's sessions are kept. The server's output is not trusted: names are
+/// dssh's sessions are kept. The server's output is not trusted: names are
 /// printed, sent back as a choice and put in rejoin commands, so anything but
-/// `tssh-[A-Za-z0-9_-]+` is dropped (no escape sequences, no shell syntax).
+/// `dssh-[A-Za-z0-9_-]+` is dropped (no escape sequences, no shell syntax).
 pub fn parse(out: &str, nonce: &str, backend: Backend) -> Option<(u64, Vec<Session>)> {
-    let begin = format!("TSSH-LIST {nonce} ");
-    let end = format!("TSSH-LIST-END {nonce}");
+    let begin = format!("DSSH-LIST {nonce} ");
+    let end = format!("DSSH-LIST-END {nonce}");
     let mut lines = out.lines().map(|l| l.trim_end_matches('\r'));
     let now = lines.by_ref().find_map(|l| l.strip_prefix(begin.as_str()))?.trim().parse().ok()?;
     let mut sessions = Vec::new();
@@ -62,7 +66,7 @@ pub fn parse(out: &str, nonce: &str, backend: Backend) -> Option<(u64, Vec<Sessi
             return Some((now, sessions));
         }
         if let Some(s) = parse_line(l, backend)
-            && s.name.strip_prefix("tssh-").is_some_and(crate::args::valid_name)
+            && s.name.strip_prefix("dssh-").is_some_and(crate::args::valid_name)
         {
             sessions.push(s);
         }
@@ -99,10 +103,10 @@ fn parse_line(l: &str, backend: Backend) -> Option<Session> {
     }
 }
 
-/// SESSION (the name for -s, without "tssh-"), ATTACHED, WINDOWS, ACTIVE.
+/// SESSION (the name for -s), ATTACHED, WINDOWS, ACTIVE.
 pub fn cells(now: u64, s: &Session) -> Vec<String> {
     vec![
-        s.name.strip_prefix("tssh-").unwrap_or(&s.name).to_string(),
+        short_name(&s.name).to_string(),
         match s.attached {
             Some(true) => "yes".into(),
             Some(false) => "no".into(),
@@ -139,7 +143,7 @@ pub fn align(rows: &[Vec<String>]) -> Vec<String> {
 
 pub async fn run(args: &Args) -> i32 {
     let nonce = remote::rand_hex(8);
-    let ssh = std::env::var("TSSH_SSH").unwrap_or_else(|_| "ssh".into());
+    let ssh = std::env::var("DSSH_SSH").unwrap_or_else(|_| "ssh".into());
     let remote_args = format!("list {} {nonce}", args.backend.name());
     let mut argv = vec!["-T".to_string()];
     argv.extend(remote::base_ssh_opts());
@@ -157,7 +161,7 @@ pub async fn run(args: &Args) -> i32 {
     {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("tssh: cannot run {ssh}: {e}");
+            eprintln!("dssh: cannot run {ssh}: {e}");
             return 255;
         }
     };
@@ -172,13 +176,13 @@ pub async fn run(args: &Args) -> i32 {
 
     let Some((now, sessions)) = parse(&String::from_utf8_lossy(&out), &nonce, args.backend) else {
         if code == 0 {
-            eprintln!("tssh: no session list from {}", args.host);
+            eprintln!("dssh: no session list from {}", args.host);
             return 1;
         }
         return code;
     };
     if sessions.is_empty() {
-        eprintln!("no tssh sessions on {}", args.host);
+        eprintln!("no dssh sessions on {}", args.host);
         return 0;
     }
     let mut rows = vec![["SESSION", "ATTACHED", "WINDOWS", "ACTIVE", "REJOIN"].map(String::from).to_vec()];
@@ -199,47 +203,47 @@ mod tests {
 
     #[test]
     fn parses_between_markers() {
-        let out = "motd junk\r\nTSSH-LIST n1 1000\r\n2 0 940 tssh-0a1b2c\r\n1 1 1000 tssh-work\r\n\
-                   1 0 1000 not-tssh\r\nTSSH-LIST-END n1\r\n";
+        let out = "motd junk\r\nDSSH-LIST n1 1000\r\n2 0 940 dssh-0a1b2c\r\n1 1 1000 dssh-work\r\n\
+                   1 0 1000 not-dssh\r\n1 0 900 tssh-old\r\nDSSH-LIST-END n1\r\n";
         let (now, s) = parse(out, "n1", Backend::Tmux).unwrap();
         assert_eq!(now, 1000);
         let names: Vec<&str> = s.iter().map(|s| s.name.as_str()).collect();
-        // Most recently active first; other sessions dropped.
-        assert_eq!(names, ["tssh-work", "tssh-0a1b2c"]);
+        // Most recently active first; other sessions (tssh's too) dropped.
+        assert_eq!(names, ["dssh-work", "dssh-0a1b2c"]);
         assert_eq!(s[0].attached, Some(true));
         assert_eq!(s[1].windows, "2");
         assert_eq!(ago(now, s[1].activity), "1m ago");
         // Shown without the prefix: the name to pass to -s.
         assert_eq!(cells(now, &s[0]), ["work", "yes", "1", "now"]);
-        assert!(parse("TSSH-LIST n1 1000\n", "n1", Backend::Tmux).is_none());
+        assert!(parse("DSSH-LIST n1 1000\n", "n1", Backend::Tmux).is_none());
     }
 
     #[test]
     fn drops_untrusted_names() {
-        let out = "TSSH-LIST n1 1000\n3 0 1 tssh-ok\n1 0 1 work\n1 0 1 tssh-\n1 0 1 tssh-a;rm -rf ~\n\
-                   1 0 1 tssh-\x1b]0;x\x07\n\x1b[2J 0 1 tssh-w\nbogus\nTSSH-LIST-END n1\n";
+        let out = "DSSH-LIST n1 1000\n3 0 1 dssh-ok\n1 0 1 work\n1 0 1 dssh-\n1 0 1 dssh-a;rm -rf ~\n\
+                   1 0 1 dssh-\x1b]0;x\x07\n\x1b[2J 0 1 dssh-w\nbogus\nDSSH-LIST-END n1\n";
         let (_, s) = parse(out, "n1", Backend::Tmux).unwrap();
         let names: Vec<&str> = s.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["tssh-ok", "tssh-w"]);
+        assert_eq!(names, ["dssh-ok", "dssh-w"]);
         assert_eq!(s[1].windows, "-");
     }
 
     #[test]
     fn parses_screen() {
-        let out = "TSSH-LIST n1 1000\nThere are screens on:\n\t4242.tssh-a\t(12/07/2026 10:00:00 AM)\t(Detached)\n\
-                   \t17.tssh-b\t(Attached)\n\t18.other\t(Detached)\n\tx.tssh-c\t(Detached)\n\
-                   3 Sockets in /run/screen/S-u.\nTSSH-LIST-END n1\n";
+        let out = "DSSH-LIST n1 1000\nThere are screens on:\n\t4242.dssh-a\t(12/07/2026 10:00:00 AM)\t(Detached)\n\
+                   \t17.dssh-b\t(Attached)\n\t18.other\t(Detached)\n\tx.dssh-c\t(Detached)\n\
+                   3 Sockets in /run/screen/S-u.\nDSSH-LIST-END n1\n";
         let (_, s) = parse(out, "n1", Backend::Screen).unwrap();
         let got: Vec<_> = s.iter().map(|s| (s.name.as_str(), s.attached)).collect();
-        assert_eq!(got, [("tssh-a", Some(false)), ("tssh-b", Some(true))]);
+        assert_eq!(got, [("dssh-a", Some(false)), ("dssh-b", Some(true))]);
     }
 
     #[test]
     fn parses_zellij() {
-        let out = "TSSH-LIST n1 1000\ntssh-a\nother\ntssh-b \nTSSH-LIST-END n1\n";
+        let out = "DSSH-LIST n1 1000\ndssh-a\nother\ndssh-b \nDSSH-LIST-END n1\n";
         let (_, s) = parse(out, "n1", Backend::Zellij).unwrap();
         let names: Vec<&str> = s.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["tssh-a", "tssh-b"]);
+        assert_eq!(names, ["dssh-a", "dssh-b"]);
         assert_eq!((s[0].windows.as_str(), s[0].attached), ("-", None));
     }
 
@@ -254,7 +258,7 @@ mod tests {
             pick: false,
             list: true,
         };
-        assert_eq!(join_command(&args, "tssh-0a1b2c"), "tssh -s 0a1b2c -A -o 'User=a b' box");
-        assert_eq!(join_command(&args, "tssh-work"), "tssh -s work -A -o 'User=a b' box");
+        assert_eq!(join_command(&args, "dssh-0a1b2c"), "dssh -s 0a1b2c -A -o 'User=a b' box");
+        assert_eq!(join_command(&args, "dssh-work"), "dssh -s work -A -o 'User=a b' box");
     }
 }

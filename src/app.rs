@@ -1,4 +1,4 @@
-//! The connection state machine: ACTIVE / CANDIDATE / DISCONNECTED. tssh
+//! The connection state machine: ACTIVE / CANDIDATE / DISCONNECTED. dssh
 //! reconnects when ssh exits (its keepalive gave up, `<return>~.`, the link
 //! dropped) or on SIGUSR1; it never guesses that a quiet connection is dead.
 //! Everything runs on one task fed by one channel.
@@ -35,9 +35,9 @@ enum Ev {
 
 #[derive(PartialEq, Eq, Debug)]
 enum Phase {
-    /// Waiting for TSSH-READY (and serving TSSH-UPLOAD in bootstrap mode).
+    /// Waiting for DSSH-READY (and serving DSSH-UPLOAD in bootstrap mode).
     Preparing,
-    /// Sent "go"; discarding output until TSSH-ATTACH.
+    /// Sent "go"; discarding output until DSSH-ATTACH.
     Attaching,
     /// Proxying the multiplexer.
     Attached,
@@ -72,7 +72,7 @@ pub struct App {
     args: Args,
     ssh: String,
     conn_id: String,
-    /// Multiplexer session: `tssh-NAME` for -s NAME, or this invocation's own `tssh-<ID>`.
+    /// Multiplexer session: `dssh-NAME` for -s NAME, or this invocation's own `dssh-<ID>`.
     session: String,
     /// `-s` without a name: the first connection lists the sessions to choose from.
     pick_pending: bool,
@@ -136,14 +136,14 @@ fn last_line(buf: &[u8]) -> String {
 impl App {
     fn new(args: Args, tx: mpsc::UnboundedSender<Ev>, pty_tx: mpsc::UnboundedSender<(u64, PtyEvent)>) -> Self {
         let conn_id = rand_hex(ID_BYTES);
-        let session = format!("tssh-{}", args.session.as_deref().unwrap_or(&conn_id));
+        let session = format!("dssh-{}", args.session.as_deref().unwrap_or(&conn_id));
         App {
             session,
             pick_pending: args.pick,
             picking: None,
             pick_input: String::new(),
             id_retries: 0,
-            ssh: std::env::var("TSSH_SSH").unwrap_or_else(|_| "ssh".into()),
+            ssh: std::env::var("DSSH_SSH").unwrap_or_else(|_| "ssh".into()),
             helper_path: remote::helper_path(),
             args,
             conn_id,
@@ -359,7 +359,7 @@ impl App {
                 }
                 Phase::Attaching => {
                     a.buf.extend_from_slice(&data);
-                    let marker = format!("TSSH-ATTACH {}", a.nonce);
+                    let marker = format!("DSSH-ATTACH {}", a.nonce);
                     if let Some((_, end)) = find_marker(&a.buf, &marker) {
                         let rest = a.buf.split_off(end);
                         a.buf.clear();
@@ -387,25 +387,25 @@ impl App {
             let c = self.candidate.as_mut().unwrap();
             c.buf.extend_from_slice(&data);
             // In-band helper upload (bootstrap only, when the cache is missing).
-            let upload = format!("TSSH-UPLOAD {}", c.nonce);
+            let upload = format!("DSSH-UPLOAD {}", c.nonce);
             if let Some((start, end)) = find_marker(&c.buf, &upload) {
                 crate::log("uploading helper");
                 c.pty.write(remote::upload_payload().as_bytes());
                 c.buf.drain(start..end);
                 c.shown = c.shown.min(start);
             }
-            let ready = format!("TSSH-READY {}", c.nonce);
+            let ready = format!("DSSH-READY {}", c.nonce);
             let found = find_marker(&c.buf, &ready);
-            let list_at = find(&c.buf, format!("TSSH-LIST {}", c.nonce).as_bytes());
+            let list_at = find(&c.buf, format!("DSSH-LIST {}", c.nonce).as_bytes());
             if c.foreground {
                 // Show everything except our markers (and a possible marker prefix at the end).
                 let limit = match found.map(|f| f.0).or(list_at) {
                     Some(start) => start,
                     None => {
-                        let keep = "TSSH-UPLOAD ".len() + c.nonce.len() + 2;
+                        let keep = "DSSH-UPLOAD ".len() + c.nonce.len() + 2;
                         let mut l = c.buf.len().saturating_sub(keep);
                         // Don't hold back text that can't be the start of a marker.
-                        if let Some(p) = find(&c.buf[l..], b"TSSH-") {
+                        if let Some(p) = find(&c.buf[l..], b"DSSH-") {
                             l += p;
                         } else {
                             l = c.buf.len();
@@ -426,7 +426,7 @@ impl App {
                 return;
             }
             if let Some(start) = list_at
-                && let Some((_, end)) = find_marker(&c.buf, &format!("TSSH-PICK {}", c.nonce))
+                && let Some((_, end)) = find_marker(&c.buf, &format!("DSSH-PICK {}", c.nonce))
             {
                 let list = String::from_utf8_lossy(&c.buf[start..end]).into_owned();
                 c.buf.drain(..end);
@@ -446,7 +446,7 @@ impl App {
         };
         if sessions.is_empty() {
             let _ = self.tx.send(Ev::Quit(-2));
-            self.last_error = format!("no tssh sessions on {}", self.args.host);
+            self.last_error = format!("no dssh sessions on {}", self.args.host);
             return;
         }
         let mut rows = vec![["", "SESSION", "ATTACHED", "WINDOWS", "ACTIVE"].map(String::from).to_vec()];
@@ -553,7 +553,7 @@ impl App {
             if self.id_retries <= 5 {
                 self.conn_id = rand_hex(ID_BYTES);
                 if self.args.session.is_none() {
-                    self.session = format!("tssh-{}", self.conn_id);
+                    self.session = format!("dssh-{}", self.conn_id);
                 }
                 crate::log(&format!("id taken; retrying as {}", self.conn_id));
                 match self.spawn_conn(true) {
@@ -675,7 +675,7 @@ impl App {
         let Some(since) = self.disconnected_since else { return };
         self.last_status = Some(Instant::now());
         let secs = since.elapsed().as_secs();
-        let mut msg = format!(" [tssh] reconnecting to {}… {secs}s", self.args.host);
+        let mut msg = format!(" [dssh] reconnecting to {}… {secs}s", self.args.host);
         if !self.last_error.is_empty() {
             msg.push_str(&format!(" ({})", self.last_error));
         }
@@ -720,7 +720,7 @@ impl App {
         }
         term::restore();
         if let Some(m) = msg {
-            eprintln!("\r\ntssh: {m}");
+            eprintln!("\r\ndssh: {m}");
         }
         if self.attached_once {
             // Detached, or lost it for good (auth failed, gave up...). After the
@@ -834,7 +834,7 @@ pub async fn run(args: Args) -> i32 {
     let mut app = App::new(args, tx.clone(), pty_tx);
 
     if let Err(e) = term::enter_raw() {
-        eprintln!("tssh: cannot set raw mode: {e}");
+        eprintln!("dssh: cannot set raw mode: {e}");
         return 1;
     }
 

@@ -1,27 +1,27 @@
-# tssh - Durability for SSH connections
+# dssh - Durability for SSH connections
 
-tssh enables ssh sessions that survive network changes, dropped connections,
+dssh enables ssh sessions that survive network changes, dropped connections,
 and a laptop sleep.
 
-tssh runs your normal `ssh`, so `~/.ssh/config`, ProxyJump, keys, the agent
+dssh runs your normal `ssh`, so `~/.ssh/config`, ProxyJump, keys, the agent
 and known_hosts work as usual. The server only needs `sh` and tmux (or screen,
 or zellij). It works with any ssh server (nothing to install), so there's no
 additional daemon, no open ports, and no root required.
 
-To use it, replace `ssh` with `tssh` when connecting:
+To use it, replace `ssh` with `dssh` when connecting:
 
 ```sh
-tssh [user@]host
+dssh [user@]host
 ```
 
 Or more commonly:
 
 ```sh
 # Named session
-tssh -s proj1 [user@]host
+dssh -s proj1 [user@]host
 
 # Additional ssh flags such as -A for agent forwarding
-tssh -s proj1 -A [user@]host
+dssh -s proj1 -A [user@]host
 ```
 
 ## What it's for
@@ -34,67 +34,67 @@ tssh -s proj1 -A [user@]host
 
 ## How it works
 
-When ssh exits because the connection died, tssh opens a new one and
+When ssh exits because the connection died, dssh opens a new one and
 reattaches to the same session. It uses shh's keepalive to detect connection
 failures. Default is 6 to 8 seconds (2s interval, 3 misses; set your own with
 `-o ServerAliveInterval=N -o ServerAliveCountMax=N`).
 
 If you can tell it's dead sooner, you can trigger a reconnect by prressing
-the return (enter) key, then `~`, then `.` (`<return>~.`). This will make tssh
-reconnect immediately. `kill -USR1` on tssh also forces a reconnect.
+the return (enter) key, then `~`, then `.` (`<return>~.`). This will make dssh
+reconnect immediately. `kill -USR1` on dssh also forces a reconnect.
 
 While there is no connection, a status line shows on the bottom row and
-tssh keeps retrying. Ctrl-C quits. Whenever tssh exits (you detach, it
+dssh keeps retrying. Ctrl-C quits. Whenever dssh exits (you detach, it
 gives up, or the login fails, e.g. a security key that isn't there after
-wake), the session stays on the server and tssh prints how to get back:
+wake), the session stays on the server and dssh prints how to get back:
 
 ```text
-tssh: authentication failed
-To rejoin run: tssh -s 0e28e1 -A host
+dssh: authentication failed
+To rejoin run: dssh -s 0e28e1 -A host
 ```
 
-Both ends are plain ssh: tssh runs your `ssh` client, and on the server it
+Both ends are plain ssh: dssh runs your `ssh` client, and on the server it
 is your normal sshd and login shell. Each connection is `ssh -tt host
 <command>`. The work on the server is done by a small POSIX sh script,
-kept in `~/.cache/tssh/helper-<hash>.sh`. On first connect the command is
+kept in `~/.cache/dssh/helper-<hash>.sh`. On first connect the command is
 a short snippet that checks for the script and, if it's missing or its
 checksum is wrong, reads it over the same connection and checks it again.
-Reconnects just run `sh ~/.cache/tssh/helper-<hash>.sh`.
+Reconnects just run `sh ~/.cache/dssh/helper-<hash>.sh`.
 The script re-runs itself in your login shell (`$SHELL -l -i`, so your
 profile and rc files load as with plain ssh), makes sure the session
-exists, waits for tssh's go-ahead, and then `exec`s `tmux attach`.
+exists, waits for dssh's go-ahead, and then `exec`s `tmux attach`.
 
-The terminal state lives on the server, in tmux. tssh only carries bytes
+The terminal state lives on the server, in tmux. dssh only carries bytes
 between your terminal and tmux, and after a reconnect tmux redraws the whole
 screen, so there is nothing on your side to keep or replay.
 
-tssh is fully stateless and it differentiates its own sessions from the
-rest of the tmux sessions by prefixing all of its session names with `tss-`.
+dssh is fully stateless and it differentiates its own sessions from the
+rest of the tmux sessions by prefixing all of its session names with `dssh-`.
 
 ## Sessions
 
 ```text
-tssh host            new session per invocation, named tssh-<id>
-tssh -s work host    join tssh-work, creating it if needed
-tssh -s 0e28e1 host  rejoin an earlier invocation's session
-tssh -s host         choose one of the host's tssh sessions
+dssh host            new session per invocation, named dssh-<id>
+dssh -s work host    join dssh-work, creating it if needed
+dssh -s 0e28e1 host  rejoin an earlier invocation's session
+dssh -s host         choose one of the host's dssh sessions
 ```
 
-tssh never kills sessions. Detach (`C-b d`) and the session stays on the
+dssh never kills sessions. Detach (`C-b d`) and the session stays on the
 server, as with plain tmux. To see what's there before connecting:
 
 ```text
-$ tssh --list host
+$ dssh --list host
 SESSION  ATTACHED  WINDOWS  ACTIVE  REJOIN
-77c1a0   yes       1        now     tssh -s 77c1a0 host
-work     no        2        5m ago  tssh -s work host
-0e28e1   no        3        2h ago  tssh -s 0e28e1 host
+77c1a0   yes       1        now     dssh -s 77c1a0 host
+work     no        2        5m ago  dssh -s work host
+0e28e1   no        3        2h ago  dssh -s 0e28e1 host
 ```
 
-To join one back, run its REJOIN command, or let tssh ask:
+To join one back, run its REJOIN command, or let dssh ask:
 
 ```text
-$ tssh -s host
+$ dssh -s host
     SESSION  ATTACHED  WINDOWS  ACTIVE
 1)  77c1a0   yes       1        now
 2)  work     no        2        5m ago
@@ -106,8 +106,8 @@ Resume which session? [1-3] 3
 
 ## Persistent ssh-agent forwarding
 
-With `-A`, shells in the session use `~/.cache/tssh/agent-<backend>-<session>`,
-a symlink that tssh points at the live forwarded agent after each reconnect.
+With `-A`, shells in the session use `~/.cache/dssh/agent-<backend>-<session>`,
+a symlink that dssh points at the live forwarded agent after each reconnect.
 `ssh-add -l` keeps working in old shells.
 
 If several machines are attached to one session, the most recent one's
@@ -121,7 +121,7 @@ sees it close and has to connect again.
 
 After a lost link the server may still hold the `-R` ports for the dead
 connection, since sshd only notices one if `ClientAliveInterval` is set. So
-before reconnecting with `-R`, tssh closes that connection on the server,
+before reconnecting with `-R`, dssh closes that connection on the server,
 which costs one extra ssh connection.
 
 SIGUSR1 normally keeps the old connection until the new one is ready. With
@@ -132,7 +132,7 @@ one couldn't take ports the old one still holds.
 
 ```sh
 cargo build --release
-cp target/release/tssh ~/.local/bin/
+cp target/release/dssh ~/.local/bin/
 ```
 
 Linux and macOS.
@@ -140,27 +140,27 @@ Linux and macOS.
 ## Shell completion
 
 ```sh
-source <(tssh --completions zsh)     # ~/.zshrc, after compinit
-source <(tssh --completions bash)    # ~/.bashrc
-tssh --completions fish | source     # fish
+source <(dssh --completions zsh)     # ~/.zshrc, after compinit
+source <(dssh --completions bash)    # ~/.bashrc
+dssh --completions fish | source     # fish
 ```
 
 ## Options
 
 ```text
--s, --session [NAME]   join or create tssh-NAME [A-Za-z0-9_-]; no NAME: choose
+-s, --session [NAME]   join or create dssh-NAME [A-Za-z0-9_-]; no NAME: choose
 -b, --backend NAME     tmux (default), screen, zellij; see Config
-    --list             list tssh sessions on the host
+    --list             list dssh sessions on the host
     --completions SH   print completion script (bash, zsh, fish, ...)
 ```
 
-Everything else goes to ssh. Because tssh takes `-s` and `-b`, ssh's own
+Everything else goes to ssh. Because dssh takes `-s` and `-b`, ssh's own
 `-s` and `-b` are not available (use `-o BindAddress=...` for `-b`).
 `-W -N -f -O -M` are rejected.
 
 ## Config
 
-`~/.config/tssh/config.toml` (or `$XDG_CONFIG_HOME/tssh/config.toml`):
+`~/.config/dssh/config.toml` (or `$XDG_CONFIG_HOME/dssh/config.toml`):
 
 ```toml
 backend = "zellij"
@@ -178,7 +178,7 @@ an error.
 ## Limitations
 
 - Keystrokes typed into a link that then dies may be lost. They are not
-  replayed, since tssh can't know whether the server got them.
+  replayed, since dssh can't know whether the server got them.
 - The server side runs your login shell, so your rc files are read on every
   reconnect. A slow rc means slower reconnects.
 
@@ -195,7 +195,7 @@ from such as lack of TCP fallback, agent forwarding, port forwarding, etc.
 
 High-level plan (essentially mosh):
 
-- On the first connect, tssh copies a small server binary over ssh, and
+- On the first connect, dssh copies a small server binary over ssh, and
   caches and checksums it the way it does the helper script today. No
   daemon, no root.
   - We will also support running old versions of these binaries if compatible
@@ -210,7 +210,7 @@ High-level plan (essentially mosh):
 ## Debugging
 
 ```sh
-TSSH_LOG=/tmp/tssh.log tssh host
+DSSH_LOG=/tmp/dssh.log dssh host
 ```
 
 ## Tests
@@ -226,13 +226,13 @@ tests/backends.sh        # the same core flow on tmux, screen and zellij
 mosh needs mosh-server on the server and UDP ports 60000-61000 open. It
 roams without reconnecting and echoes your typing locally, so it feels
 better on a bad link. There's no agent forwarding, and you can't pick a
-session up from another machine. tssh needs sh and tmux on the server. `-A`
+session up from another machine. dssh needs sh and tmux on the server. `-A`
 works, and the session is plain tmux, so you can attach to it from anywhere.
 There's no local echo, and a dead link takes 6-8 seconds to notice. Neither
 gives you your terminal's own scrollback: you scroll in tmux instead.
 
 Eternal Terminal needs etserver running on the server, on its own port
-(2022 by default). tssh goes over your normal ssh and ssh config: no
+(2022 by default). dssh goes over your normal ssh and ssh config: no
 daemon, no extra port.
 
 autossh restarts ssh when it exits, mostly to keep tunnels up.

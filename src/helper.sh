@@ -1,4 +1,4 @@
-# tssh server helper (POSIX sh). Cached at ~/.cache/tssh/helper-<hash>.sh and run as:
+# dssh server helper (POSIX sh). Cached at ~/.cache/dssh/helper-<hash>.sh and run as:
 #   sh helper.sh prepare ID BACKEND SESSION NONCE FRESH   (stdin/stdout: the ssh pty)
 #   sh helper.sh release ID BACKEND SESSION
 #   sh helper.sh free-ports ID   (close ID's previous ssh connection; exits 5)
@@ -13,11 +13,11 @@
 
 set -u
 umask 077
-DIR=$HOME/.cache/tssh
+DIR=$HOME/.cache/dssh
 LOCK=
-mkdir -p "$DIR" 2>/dev/null || { echo "tssh-helper: cannot create $DIR" >&2; exit 3; }
+mkdir -p "$DIR" 2>/dev/null || { echo "dssh-helper: cannot create $DIR" >&2; exit 3; }
 
-die() { echo "tssh-helper: $*" >&2; exit 3; }
+die() { echo "dssh-helper: $*" >&2; exit 3; }
 valid_id() { case $1 in '' | *[!0-9a-f]*) return 1 ;; esac; }
 valid_name() { case $1 in '' | *[!A-Za-z0-9_-]*) return 1 ;; esac; }
 
@@ -81,8 +81,8 @@ kick_ghost() {
 agent_init() {
   # The forwarded socket, as sshd set it (saved before the login shell's rc files
   # could change SSH_AUTH_SOCK).
-  REAL_SOCK=${TSSH_FWD_SOCK-${SSH_AUTH_SOCK:-}}
-  unset TSSH_FWD_SOCK
+  REAL_SOCK=${DSSH_FWD_SOCK-${SSH_AUTH_SOCK:-}}
+  unset DSSH_FWD_SOCK
   ALINK=$DIR/agent-$B-$S
   ARECS=$DIR/agentrec-$B-$S
   SSH_AUTH_SOCK=$ALINK
@@ -127,8 +127,8 @@ agent_handoff() {
 
 # ---- backends ---------------------------------------------------------------
 
-# SESSION is either a shared, named session (tssh -s NAME: tssh-NAME) or the
-# invocation's own tssh-<ID>; either way all clients attach to the session itself.
+# SESSION is either a shared, named session (dssh -s NAME: dssh-NAME) or the
+# invocation's own dssh-<ID>; either way all clients attach to the session itself.
 tmux_exists() { tmux has-session -t "=$S" 2>/dev/null; }
 tmux_ensure() {
   tmux_exists || tmux new-session -d -s "$S" || die "cannot create tmux session $S"
@@ -181,7 +181,7 @@ prepare() {
     # pidfile) or its session exists; the client then picks another. The pidfile
     # reserves it (this process becomes the multiplexer client).
     read_pid "$DIR/$ID.pid" && kill -0 "$pid" 2>/dev/null && exit 4
-    [ "$S" = "tssh-$ID" ] && "${B}_exists" && exit 4
+    [ "$S" = "dssh-$ID" ] && "${B}_exists" && exit 4
     echo "$$" >"$DIR/$ID.pid"
   fi
   "${B}_ensure"
@@ -189,7 +189,7 @@ prepare() {
   gc
 
   stty -echo 2>/dev/null
-  echo "TSSH-READY $NONCE"
+  echo "DSSH-READY $NONCE"
   # Lines typed ahead by the user (e.g. after a password prompt) are skipped:
   # only "go NONCE" / "abort NONCE" from the client count. EOF means abort.
   while :; do
@@ -209,7 +209,7 @@ prepare() {
   # starts with. (The client holds back keys until the multiplexer has drawn, i.e.
   # set the tty to raw itself.)
   stty echo 2>/dev/null
-  echo "TSSH-ATTACH $NONCE"
+  echo "DSSH-ATTACH $NONCE"
   "${B}_attach"
 }
 
@@ -222,24 +222,24 @@ release() {
 }
 
 # The multiplexer's session list as it prints it, between markers (rc files may
-# print to stdout). The client parses it and keeps the tssh-* sessions.
+# print to stdout). The client parses it and keeps the dssh-* sessions.
 list_sessions() {
-  echo "TSSH-LIST $NONCE $(date +%s)"
+  echo "DSSH-LIST $NONCE $(date +%s)"
   case $B in
   tmux) tmux list-sessions -F '#{session_windows} #{session_attached} #{session_activity} #{session_name}' ;;
   screen) screen -ls ;;
   zellij) zellij list-sessions -s ;;
   esac 2>/dev/null
-  echo "TSSH-LIST-END $NONCE"
+  echo "DSSH-LIST-END $NONCE"
 }
 
-# tssh -s without a name: list the sessions, let the client choose one,
+# dssh -s without a name: list the sessions, let the client choose one,
 # then continue as prepare (in the same login shell, over the same connection).
 pick() {
   command -v "$B" >/dev/null 2>&1 || die "$B is not installed on this server"
   stty -echo 2>/dev/null
   list_sessions
-  echo "TSSH-PICK $NONCE"
+  echo "DSSH-PICK $NONCE"
   set -f
   while :; do
     IFS= read -r answer || exit 0
@@ -299,8 +299,8 @@ case $cmd in
 # files load exactly as with "ssh host", and the multiplexer runs in that
 # environment (and is found on its PATH).
 prepare | list | pick)
-  TSSH_FWD_SOCK=${SSH_AUTH_SOCK:-}
-  export TSSH_FWD_SOCK
+  DSSH_FWD_SOCK=${SSH_AUTH_SOCK:-}
+  export DSSH_FWD_SOCK
   [ "$cmd" = list ] && exec </dev/null 2>/dev/null
   exec "${SHELL:-/bin/sh}" -l -i -c "exec sh '$0' login-$cmd $args"
   ;;

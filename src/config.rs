@@ -1,4 +1,4 @@
-//! ~/.config/tssh/config.toml
+//! ~/.config/dssh/config.toml
 //!
 //!     backend = "zellij"        # default for every host
 //!
@@ -26,16 +26,16 @@ struct HostConfig {
     backend: Option<Backend>,
 }
 
-/// $TSSH_CONFIG, else $XDG_CONFIG_HOME/tssh/config.toml, else ~/.config/tssh/config.toml.
+/// $DSSH_CONFIG, else $XDG_CONFIG_HOME/dssh/config.toml, else ~/.config/dssh/config.toml.
 pub fn path() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("TSSH_CONFIG") {
+    if let Some(p) = std::env::var_os("DSSH_CONFIG") {
         return Some(p.into());
     }
     let base = match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
         Some(x) => PathBuf::from(x),
         None => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
     };
-    Some(base.join("tssh/config.toml"))
+    Some(base.join("dssh/config.toml"))
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {

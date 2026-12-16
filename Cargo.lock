@@ -50,6 +50,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "dssh"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "libc",
+ "serde",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -263,18 +275,6 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
-
-[[package]]
-name = "tssh"
-version = "0.1.0"
-dependencies = [
- "clap",
- "clap_complete",
- "libc",
- "serde",
- "tokio",
- "toml",
-]
 
 [[package]]
 name = "unicode-ident"
