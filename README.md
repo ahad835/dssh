@@ -1,4 +1,4 @@
-# dssh - Durability for SSH connections
+# dssh - Durable SSH sessions with working agent forwarding
 
 dssh enables ssh sessions that survive network changes, dropped connections,
 and a laptop sleep.
