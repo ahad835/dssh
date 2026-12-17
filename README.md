@@ -130,6 +130,9 @@ one couldn't take ports the old one still holds.
 
 ## Install
 
+Download a binary for Linux or macOS from the
+[releases page](https://github.com/tasn/dssh/releases), or build from source:
+
 ```sh
 cargo build --release
 cp target/release/dssh ~/.local/bin/
